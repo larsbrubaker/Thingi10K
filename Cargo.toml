@@ -12,4 +12,11 @@ serde_json = "1"
 zip = "2"
 csv = "1"
 ureq = "2"
-manifold-rust = { git = "https://github.com/larsbrubaker/manifold-rust" }
+manifold-rust = "0.19.8"
+
+# manifold-rust comes from the sibling checkout beside this one in rust-apps, so
+# this app always builds against the family's current version (rust-apps keeps
+# every app on the shared libraries' latest). A clone without that sibling must
+# remove this section and build from crates.io.
+[patch.crates-io]
+manifold-rust = { path = "../manifold-rust" }
