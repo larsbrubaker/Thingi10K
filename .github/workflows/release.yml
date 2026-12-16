@@ -1,0 +1,151 @@
+# Manual runs only build artifacts. A v<version> tag also publishes them.
+name: Release Thingi10K
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BIN: thingi10k-native
+  APP: Thingi10K
+  ID: thingi10k
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: app/viewer
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          # Mesh submodules are several GB. The viewer fetches models on demand.
+          submodules: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-gui
+          ref: eb4d0d4a6d9bb5759b116a61b4ea3a65cae28284
+          path: agg-gui
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-rust
+          ref: 1786c44cde8cba3fedc31fb528ba41cc3a21366e
+          path: agg-rust
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/tess2-rust
+          ref: 5a94dfefe5c24be1b803281685ddacd2948861bf
+          path: tess2-rust
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/NativeInstaller
+          ref: b31f378040f756e318fb1e8f4ac6fc71d3fc786f
+          path: NativeInstaller
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check viewer version
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps | jq -er --arg bin "$BIN" '.packages[] | select(.name == $bin) | .version' | tr -d '\r')
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Universal macOS app
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          bash ../../NativeInstaller/scripts/package-macos.sh \
+            --name "$APP" --id "$ID" --version "$VERSION" --package "$BIN" --bin "$BIN" \
+            --files "../README.md" --png thingi10k.png --category public.app-category.education
+          codesign --verify --deep --strict "dist/$APP.app"
+          archs=$(lipo -archs "dist/$APP.app/Contents/MacOS/$BIN")
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+      - name: Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked --bin "$BIN"
+          folder="$ID-$VERSION-linux-x86_64"
+          mkdir -p "dist/$folder"
+          cp "target/release/$BIN" ../README.md thingi10k.png "dist/$folder/"
+          bash ../../NativeInstaller/scripts/add-notices.sh "dist/$folder"
+          tar -C dist -czf "dist/$folder.tar.gz" "$folder"
+      - name: Windows portable app
+        if: runner.os == 'Windows'
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --bin "$BIN" --target x86_64-pc-windows-msvc
+          folder="$ID-$VERSION-windows-x86_64"
+          mkdir -p "dist/$folder"
+          cp "target/x86_64-pc-windows-msvc/release/$BIN.exe" ../README.md "dist/$folder/"
+          bash ../../NativeInstaller/scripts/add-notices.sh "dist/$folder"
+          cd dist
+          7z a -tzip "$folder.zip" "$folder"
+      - name: Build Windows installer from the portable package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          NI_SETUP_NAME: Thingi10K
+          NI_SETUP_PUBLISHER: Lars Brubaker
+          # Stable Apps & Features identity across upgrades.
+          NI_SETUP_GUID: "{60810D8F-58B8-4238-B198-F71B55D06686}"
+        run: |
+          $env:NI_SETUP_ID = $env:ID
+          $env:NI_SETUP_EXE = "$env:BIN.exe"
+          $env:NI_SETUP_VERSION = $env:VERSION
+          $env:NI_SETUP_ICON = (Resolve-Path thingi10k.ico).Path
+          $folder = (Resolve-Path "dist/$env:ID-$env:VERSION-windows-x86_64").Path
+          Set-Location ../../NativeInstaller
+          cargo build --release -p ni-setup --features stub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release -p ni-pack
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./target/release/ni-pack.exe --stub ./target/release/ni-setup.exe --dir "$folder" --version $env:VERSION --out "$folder-setup.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thingi10k-${{ runner.os }}
+          path: |
+            app/viewer/dist/*.tar.gz
+            app/viewer/dist/*.zip
+            app/viewer/dist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: thingi10k-*
+          merge-multiple: true
+          path: packages
+      - name: Publish all platforms together for Rust Apps Launcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for package in "$ID-$version-windows-x86_64-setup.exe" "$ID-$version-windows-x86_64.zip" "$ID-$version-linux-x86_64.tar.gz" "$APP-$version-macos-universal.zip"; do
+            test -s "packages/$package"
+          done
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --repo "$GITHUB_REPOSITORY" \
+            --title "Thingi10K ${GITHUB_REF_NAME#v}" \
+            --notes "Native Thingi10K for Apple Silicon and Intel Macs, Windows x64 and Linux x64. Choose Install in Rust Apps Launcher v0.1.7 or newer, run the Windows setup executable, or extract the archive for your platform. The Mac bundle is ad-hoc signed and has not been notarized. The catalog is included. Models download on demand. No Rust toolchain is required." \
+            packages/*-setup.exe packages/*.zip packages/*.tar.gz

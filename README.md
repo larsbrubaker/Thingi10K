@@ -22,8 +22,18 @@ If you find it useful, here are a few ways to help keep development going:
 
 ## Desktop and web viewer
 
-The Rust Apps Launcher offers **Build & install** and **Open web demo** on the
-Thingi10K card. Both run the Rust app in [viewer](viewer), using the shared
+In [Rust Apps Launcher 0.1.7 or newer](https://github.com/larsbrubaker/Launcher/releases/latest),
+open **Apps**, find Thingi10K and choose **Install**. If you use an older
+Launcher, update it first. The same card also opens the web demo.
+
+[Download the latest desktop release](https://github.com/larsbrubaker/Thingi10K/releases/latest)
+for Windows x64 (setup or portable ZIP), macOS (Apple Silicon and Intel in a
+single ZIP) or Linux x64 (tar.gz). Extract the portable archive before running
+the app. On Linux run `./thingi10k-native` from the extracted directory.
+The macOS app is ad-hoc signed and has not been notarized. The catalog is
+built in and meshes download on demand. No Rust installation is needed.
+
+Both desktop and web run the Rust app in [viewer](viewer), using the shared
 [agg-view3d](https://github.com/larsbrubaker/agg-gui/tree/main/agg-view3d)
 viewport with AGG's desktop and browser shells.
 
@@ -52,6 +62,15 @@ regenerating the catalog. The desktop loader checks the source checkout's
 from jsDelivr. No dataset checkout is required. With the submodules present,
 run `cargo test --manifest-path viewer/Cargo.toml -- --include-ignored`
 to exercise all OBJ, OFF and PLY files plus single and multipart STL samples.
+
+## Publishing desktop releases
+
+The [release workflow](.github/workflows/release.yml) builds the standalone
+`viewer/` workspace without checking out the mesh archives. Update the
+version in `viewer/Cargo.toml` and its lockfile, commit the change, then push
+the matching `v<version>` tag. The workflow publishes all four packages
+together after all three platform builds pass. A manual run only produces
+workflow artifacts. Keep the Windows uninstall GUID stable across versions.
 
 ## GitHub Pages
 

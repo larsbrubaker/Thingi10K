@@ -1,5 +1,6 @@
 # Rust build artifacts
 target/
+/viewer/dist/
 
 # Dataset zip and any derivatives — not stored in git
 *.zip
