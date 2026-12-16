@@ -2,21 +2,12 @@
 
 ## Project Overview
 
-A Rust web server that reads `Thingi10K.zip` (a 9.1 GB dataset of 10,000 3D printing models
-from Thingiverse) and serves a browser-based viewer. The UI has a searchable/filterable
-sidebar list on the left and a Three.js STL 3D preview + details panel on the right.
+The app in `viewer/` uses agg-gui and agg-view3d on desktop and WebAssembly.
+Both builds embed docs/data/models.json. The Pages workflow builds the browser
+module into docs/pkg. See README.md for the build and test commands.
 
-**Dataset source:** https://ten-thousand-models.appspot.com
-
-## Architecture
-
-### Key design decisions
-
-- The zip is **never extracted to disk** — all mesh reads use `zip::ZipArchive` with
-  `tokio::task::spawn_blocking` to avoid blocking the async executor.
-- Model metadata (10 K records) is loaded into memory at startup and filtered in-memory
-  on each API request — no database needed.
-- The frontend is a single static HTML file embedded via `include_str!` — no build step.
+The root package retains the Axum server, dataset API, and offline export tools.
+Keep archive reads off the UI thread on desktop and use asynchronous fetch on web.
 
 ## Coding Standards
 

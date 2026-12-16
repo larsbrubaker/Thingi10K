@@ -1,0 +1,83 @@
+name: Thingi10K viewer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Thingi10K
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-gui
+          path: agg-gui
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-rust
+          path: agg-rust
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/tess2-rust
+          path: tess2-rust
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test the native viewer
+        run: cargo test --locked --manifest-path Thingi10K/viewer/Cargo.toml
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Thingi10K
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-gui
+          path: agg-gui
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/agg-rust
+          path: agg-rust
+      - uses: actions/checkout@v4
+        with:
+          repository: larsbrubaker/tess2-rust
+          path: tess2-rust
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install the matching wasm-bindgen release
+        run: |
+          tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
+          curl -fLsS --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o tool.tar.gz
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  tool.tar.gz" | sha256sum -c -
+          tar -xzf tool.tar.gz "$tool/wasm-bindgen"
+          echo "$PWD/$tool" >> "$GITHUB_PATH"
+      - name: Build the same app for Pages
+        working-directory: Thingi10K/viewer
+        run: |
+          cargo build --locked --release --lib --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir ../docs/pkg target/wasm32-unknown-unknown/release/thingi10k_native.wasm
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Thingi10K/docs
+  deploy:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

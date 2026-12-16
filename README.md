@@ -20,25 +20,62 @@ If you find it useful, here are a few ways to help keep development going:
 
 ---
 
-## Features
+## Desktop and web viewer
 
-- **Search** by model name, ID, or Thing ID
-- **Filter** by mesh quality properties (closed, edge/vertex manifold, single component, PWN) — each with three states: Both / Yes / No
-- **Filter** by face and vertex count ranges
-- **Sort** by ID, Thing ID, or name
-- **3D preview** with orbit controls and wireframe toggle
-- **Download** any mesh directly from the browser (decompressed on the fly)
+The Rust Apps Launcher offers **Build & install** and **Open web demo** on the
+Thingi10K card. Both run the Rust app in [viewer](viewer), using the shared
+[agg-view3d](https://github.com/larsbrubaker/agg-gui/tree/main/agg-view3d)
+viewport with AGG's desktop and browser shells.
 
-## Architecture
+Search by name, model ID or Thing ID. Filter each quality flag with All,
+Yes or No, enter a face count range, or sort by ID, Thing, name or faces.
+Drag to orbit, Shift-drag or right-drag to pan, and scroll to zoom. **F**
+restores the fitted view and **W** toggles triangle edges. Use **Ortho**
+to switch projection. Downloads preserve the original file, including
+STL headers. The desktop app saves to Downloads without overwriting files.
 
-The live demo is a fully static site hosted on GitHub Pages — no server required.
+## Running locally
 
-| Layer | Detail |
-|-------|--------|
-| Frontend | Vanilla JS + Three.js, served from `docs/` via GitHub Pages |
-| Model metadata | `docs/data/models.json` — 9 997 records, ~3 MB (excluded: 81313, a NURBS-only OBJ; 74463 and 286163, empty STLs) |
-| Mesh files | Compressed per-model zips in three companion repos, served via jsDelivr CDN |
-| Decompression | [fflate](https://github.com/101arrowz/fflate) — in-browser, no server needed |
+Use sibling checkouts of Thingi10K, agg-gui, agg-rust and tess2-rust, as
+in rust-apps. From the Thingi10K directory, run the following commands.
+
+```bash
+cargo run --manifest-path viewer/Cargo.toml --release
+# Optionally start on a specific model
+cargo run --manifest-path viewer/Cargo.toml --release -- 34783
+cargo test --manifest-path viewer/Cargo.toml
+```
+
+Both builds embed `docs/data/models.json` (9,997 models). Rebuild after
+regenerating the catalog. The desktop loader checks the source checkout's
+`meshes/` submodules and `mesh-cache/` first, then fetches missing ZIPs
+from jsDelivr. No dataset checkout is required. With the submodules present,
+run `cargo test --manifest-path viewer/Cargo.toml -- --include-ignored`
+to exercise all OBJ, OFF and PLY files plus single and multipart STL samples.
+
+## GitHub Pages
+
+Set the Pages source to **GitHub Actions**. The [Pages workflow](.github/workflows/pages.yml)
+tests the native app, builds the same crate for WebAssembly, and deploys
+`docs/` including the generated `pkg/` directory on pushes to main.
+The shared crate must be available in the sibling agg-gui repository first.
+To reproduce the build from Thingi10K locally, run
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --locked --version 0.2.129
+cd viewer
+cargo build --locked --release --lib --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --out-dir ../docs/pkg target/wasm32-unknown-unknown/release/thingi10k_native.wasm
+cd ..
+cargo run --bin thingi10k-browser
+```
+
+Open http://localhost:3000/?model=34783. A static HTTP server rooted at
+`docs/` works too. The Axum server also retains the dataset API and ZIP
+tools. To test another archive mirror use `?cdn=<base>` on the web or
+`THINGI10K_CDN` on desktop. Mesh ZIPs are decompressed in Rust, with split
+parts joined in numeric order before decoding.
 
 ### Mesh repos
 
@@ -49,17 +86,6 @@ The live demo is a fully static site hosted on GitHub Pages — no server requir
 | [Thingi10K-meshes-3](https://github.com/larsbrubaker/Thingi10K-meshes-3) | 301 930 – 1 778 123 | 3 334 |
 
 Each mesh is stored as a deflate-compressed zip (e.g. `32770.stl.zip`). The browser fetches and decompresses on demand — no files are pre-extracted.
-
-## Running locally
-
-```bash
-# Requires Rust + the Thingi10K.zip dataset (not in repo — see dataset source above)
-cd Thingi10K
-cargo run
-# Open http://localhost:3000
-```
-
-The local server reads directly from `Thingi10K.zip` with no extraction needed.
 
 ## Regenerating static output
 

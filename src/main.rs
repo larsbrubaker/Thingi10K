@@ -169,12 +169,20 @@ async fn serve_js() -> Response {
     serve_static_file("docs/app.js", "application/javascript; charset=utf-8").await
 }
 
+async fn serve_viewer_js() -> Response {
+    serve_static_file("docs/pkg/thingi10k_native.js", "application/javascript; charset=utf-8").await
+}
+
+async fn serve_viewer_wasm() -> Response {
+    serve_static_file("docs/pkg/thingi10k_native_bg.wasm", "application/wasm").await
+}
+
 async fn serve_models_json() -> Response {
     serve_static_file("docs/data/models.json", "application/json; charset=utf-8").await
 }
 
 async fn serve_static_file(path: &str, content_type: &'static str) -> Response {
-    match std::fs::read_to_string(path) {
+    match tokio::fs::read(path).await {
         Ok(body) => ([(header::CONTENT_TYPE, content_type)], body).into_response(),
         Err(e) => (
             StatusCode::NOT_FOUND,
@@ -385,6 +393,8 @@ async fn main() {
         .route("/favicon.svg", get(serve_favicon))
         .route("/style.css", get(serve_css))
         .route("/app.js", get(serve_js))
+        .route("/pkg/thingi10k_native.js", get(serve_viewer_js))
+        .route("/pkg/thingi10k_native_bg.wasm", get(serve_viewer_wasm))
         .route("/data/models.json", get(serve_models_json))
         .route("/api/stats", get(get_stats))
         .route("/api/models", get(get_models))
