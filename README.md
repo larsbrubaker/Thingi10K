@@ -39,9 +39,13 @@ viewport with AGG's desktop and browser shells.
 
 Search by name, model ID or Thing ID. Filter each quality flag with All,
 Yes or No, enter a face count range, or sort by ID, Thing, name or faces.
+Click the cube's faces, edges or corners to align the camera. The surrounding
+buttons select rotate, pan or zoom. **Nav** or **N** toggles the overlay.
 Drag to orbit, Shift-drag or right-drag to pan, and scroll to zoom. **F**
 restores the fitted view and **W** toggles triangle edges. Use **Ortho**
-to switch projection. Downloads preserve the original file, including
+to switch projection and **Free** for trackball rotation. **X-ray** shows the
+inside of a model. **Peel** sorts transparent surfaces by depth. **Light**
+and **AA** toggle CAD lighting and supersampling. Downloads preserve the original file, including
 STL headers. The desktop app saves to Downloads without overwriting files.
 
 ## Running locally

@@ -10,7 +10,7 @@ use agg_gui::{
     widgets::TextField,
     App, DrawCtx, Point, Rect, Size, Widget,
 };
-use agg_view3d::{camera::Projection, MeshViewer};
+use agg_view3d::{MeshViewer, ViewAction};
 use catalog::{Model, Query};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -26,9 +26,7 @@ enum Action {
     Sort(usize),
     Select(usize),
     Page(isize),
-    Home,
-    Projection,
-    Wire,
+    View(ViewAction),
     Download,
     Thing,
     Source,
@@ -51,7 +49,6 @@ struct Browser {
     fields: [Rc<RefCell<String>>; 3],
     buttons: Vec<(Rect, Action)>,
     mouse: Point,
-    drag: Option<bool>,
     browsing: bool,
     scroll_fraction: f64,
 }
@@ -95,7 +92,14 @@ impl Browser {
             x,
             bottom,
             self.bounds.width - x,
-            (self.bounds.height - bottom - 66.).max(1.),
+            (self.bounds.height
+                - bottom
+                - if self.bounds.width - x < 560. {
+                    103.
+                } else {
+                    66.
+                })
+            .max(1.),
         )
     }
 
@@ -190,14 +194,7 @@ impl Browser {
             }
             Action::Select(i) => self.select(i),
             Action::Page(d) => self.scroll(self.rows() as isize * d),
-            Action::Home => self.viewer.home(),
-            Action::Wire => self.viewer.wireframe = !self.viewer.wireframe,
-            Action::Projection => {
-                self.viewer.camera.projection = match self.viewer.camera.projection {
-                    Projection::Perspective => Projection::Orthographic,
-                    Projection::Orthographic => Projection::Perspective,
-                }
-            }
+            Action::View(action) => action.apply(&mut self.viewer),
             Action::Retry => {
                 if let Some(i) = self.selected {
                     self.select(i);
@@ -274,47 +271,48 @@ impl Widget for Browser {
     }
     fn on_event(&mut self, e: &Event) -> EventResult {
         match e {
-            Event::MouseDown {
-                pos,
-                button,
-                modifiers,
-            } => {
+            Event::MouseDown { pos, button, .. } => {
                 self.mouse = *pos;
                 if let Some(&(_, a)) = self.buttons.iter().rev().find(|(r, _)| r.contains(*pos)) {
                     if *button == MouseButton::Left {
                         self.act(a);
                     }
-                } else if self.viewport().contains(*pos) && !(self.compact() && self.browsing) {
-                    self.drag = Some(*button != MouseButton::Left || modifiers.shift);
+                } else if !(self.compact() && self.browsing) {
+                    self.viewer.on_navigation_event(self.viewport(), e);
                 }
             }
             Event::MouseMove { pos } => {
-                if let Some(pan) = self.drag {
-                    self.viewer.drag(
-                        Point::new(pos.x - self.mouse.x, pos.y - self.mouse.y),
-                        self.viewport().height,
-                        pan,
-                    );
-                }
                 self.mouse = *pos;
+                if !(self.compact() && self.browsing) {
+                    self.viewer.on_navigation_event(self.viewport(), e);
+                }
             }
-            Event::MouseUp { .. } | Event::FocusLost => self.drag = None,
+            Event::MouseUp { .. }
+            | Event::FocusLost
+            | Event::MouseCaptureLost
+            | Event::MouseLeave => {
+                return self.viewer.on_navigation_event(self.viewport(), e);
+            }
             Event::MouseWheel { pos, delta_y, .. } => {
                 if self.show_sidebar() && pos.x < self.sidebar_width() {
                     self.scroll_fraction -= delta_y * 2.;
                     self.scroll(self.scroll_fraction.trunc() as isize);
                     self.scroll_fraction = self.scroll_fraction.fract();
-                } else if self.viewport().contains(*pos) {
-                    self.viewer.zoom(*delta_y);
+                } else if !(self.compact() && self.browsing) {
+                    self.viewer.on_navigation_event(self.viewport(), e);
                 }
             }
-            Event::KeyDown { key, .. } => match key {
+            Event::KeyDown { key, modifiers } => match key {
                 Key::ArrowUp => self.navigate(-1),
                 Key::ArrowDown => self.navigate(1),
                 Key::PageUp => self.act(Action::Page(-1)),
                 Key::PageDown => self.act(Action::Page(1)),
-                Key::Char('f' | 'F') => self.viewer.home(),
-                Key::Char('w' | 'W') => self.act(Action::Wire),
+                Key::Char(ch) if !(modifiers.ctrl || modifiers.alt || modifiers.meta) => {
+                    let Some(action) = ViewAction::from_key(*ch) else {
+                        return EventResult::Ignored;
+                    };
+                    action.apply(&mut self.viewer);
+                }
                 _ => return EventResult::Ignored,
             },
             _ => return EventResult::Ignored,
@@ -376,7 +374,6 @@ fn build() -> App {
         viewer: MeshViewer::default(),
         bounds: Rect::default(),
         mouse: Point::default(),
-        drag: None,
         browsing: false,
         scroll_fraction: 0.,
     };

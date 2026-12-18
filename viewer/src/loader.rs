@@ -38,7 +38,7 @@ fn finish(tx: Sender<Reply>, result: Result<Vec<u8>, String>, model: &Model, tok
         return;
     }
     let reply = result.map(|raw| Loaded {
-        mesh: decode::mesh(&model.format, &raw),
+        mesh: agg_view3d::decode_mesh(&model.format, &raw),
         raw,
     });
     if tx.send(reply).is_ok() {

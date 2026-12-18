@@ -1,4 +1,4 @@
-use super::{catalog::FILTERS, Action, Browser, Projection, ROW};
+use super::{catalog::FILTERS, Action, Browser, ViewAction, ROW};
 use agg_gui::{Color, DrawCtx, Point, Rect};
 
 const INK: u32 = 0x162d3a;
@@ -222,28 +222,28 @@ impl Ui<'_> {
                 "Models",
                 false,
             );
-        } else {
+        } else if w >= 660. {
             self.text(x + 22., h - 33., 16., INK, "3D preview");
         }
         let end = x + w - 10.;
-        self.button(
-            Rect::new(end - 229., h - 48., 53., 30.),
-            Action::Home,
-            "Fit",
-            false,
-        );
-        self.button(
-            Rect::new(end - 170., h - 48., 74., 30.),
-            Action::Projection,
-            "Ortho",
-            b.viewer.camera.projection == Projection::Orthographic,
-        );
-        self.button(
-            Rect::new(end - 90., h - 48., 90., 30.),
-            Action::Wire,
-            "Wireframe",
-            b.viewer.wireframe,
-        );
+        // Two rows on narrow windows leave room for the Models button.
+        let cols = if w < 560. { 5 } else { ViewAction::ALL.len() };
+        let space = (w - if small { 98. } else { 20. }).max(1.);
+        let slot = (space / cols as f64).min(59.);
+        for (i, action) in ViewAction::ALL.into_iter().enumerate() {
+            let right = end - (cols - i % cols) as f64 * slot;
+            let label = if action == ViewAction::Trackball {
+                "Free"
+            } else {
+                action.label()
+            };
+            self.button(
+                Rect::new(right, h - 48. - (i / cols) as f64 * 35., slot - 3., 30.),
+                Action::View(action),
+                label,
+                action.active(&b.viewer),
+            );
+        }
         let Some(i) = b.selected else {
             self.text(
                 x + 23.,
@@ -281,13 +281,7 @@ impl Ui<'_> {
         } else {
             b.viewer.paint(self.ctx, r);
             if !small {
-                self.text(
-                    x + 22.,
-                    r.y + 18.,
-                    12.,
-                    MUTED,
-                    "Drag to orbit     /     Shift + drag to pan     /     Scroll to zoom",
-                );
+                self.text(x + 22., r.y + 18., 12., MUTED, b.viewer.navigation.hint());
             }
         }
         let top = r.y;
