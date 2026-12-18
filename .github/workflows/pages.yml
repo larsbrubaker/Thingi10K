@@ -24,14 +24,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/agg-gui
+          ref: 40c1643250ef665ac4ee935229d3e83e122b4ba3
           path: agg-gui
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/agg-rust
+          ref: 1786c44cde8cba3fedc31fb528ba41cc3a21366e
           path: agg-rust
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/tess2-rust
+          ref: 5a94dfefe5c24be1b803281685ddacd2948861bf
           path: tess2-rust
       - uses: dtolnay/rust-toolchain@stable
       - name: Test the native viewer
@@ -45,14 +48,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/agg-gui
+          ref: 40c1643250ef665ac4ee935229d3e83e122b4ba3
           path: agg-gui
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/agg-rust
+          ref: 1786c44cde8cba3fedc31fb528ba41cc3a21366e
           path: agg-rust
       - uses: actions/checkout@v4
         with:
           repository: larsbrubaker/tess2-rust
+          ref: 5a94dfefe5c24be1b803281685ddacd2948861bf
           path: tess2-rust
       - uses: dtolnay/rust-toolchain@stable
         with:
